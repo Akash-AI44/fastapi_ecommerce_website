@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ShopSimple</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+    <div id="navbar"></div>
+
+    <div class="page">
+        <div class="container">
+            <div class="page-header">
+                <div>
+                    <h1>Welcome to ShopSimple</h1>
+                    <p class="muted">A small catalog of good things. Browse what's new below.</p>
+                </div>
+                <a href="products.html" class="btn btn-outline">View all products</a>
+            </div>
+
+            <div id="alertBox"></div>
+            <div id="productGrid" class="product-grid"></div>
+        </div>
+    </div>
+
+    <footer class="site-footer">ShopSimple &mdash; a learning project built with FastAPI</footer>
+
+    <script src="js/api.js"></script>
+    <script src="js/nav.js"></script>
+    <script>
+        renderNavbar("home");
+
+        const grid = document.getElementById("productGrid");
+        const alertBox = document.getElementById("alertBox");
+
+        function productCard(p) {
+            const img = p.images && p.images.length ? p.images.find((i) => i.is_primary) || p.images[0] : null;
+            const thumb = img
+                ? `<img src="${imageUrl(img.image_url)}" alt="${escapeHtml(p.name)}" />`
+                : `<span class="placeholder">No image</span>`;
+
+            return `
+        <a class="product-card" href="product-detail.html?id=${p.id}" style="text-decoration:none; color:inherit;">
+          <div class="product-thumb">${thumb}</div>
+          <div class="product-info">
+            <div class="product-name">${escapeHtml(p.name)}</div>
+            <div class="product-price">${formatPrice(p.price)}</div>
+            <div class="product-stock">${p.stock > 0 ? `${p.stock} in stock` : "Out of stock"}</div>
+          </div>
+        </a>
+      `;
+        }
+
+        async function loadFeatured() {
+            try {
+                const products = await apiRequest("/products?limit=8");
+                if (!products.length) {
+                    grid.innerHTML = `<div class="empty-state">No products yet. Check back soon.</div>`;
+                    return;
+                }
+                grid.innerHTML = products.map(productCard).join("");
+            } catch (err) {
+                showAlert(alertBox, err.message);
+            }
+        }
+
+        loadFeatured();
+    </script>
+</body>
+
+</html>

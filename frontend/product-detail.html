@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Product - ShopSimple</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+    <div id="navbar"></div>
+
+    <div class="page">
+        <div class="container">
+            <div id="alertBox"></div>
+            <div id="productDetail"></div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/nav.js"></script>
+    <script>
+        renderNavbar("products");
+
+        const alertBox = document.getElementById("alertBox");
+        const detailContainer = document.getElementById("productDetail");
+
+        const params = new URLSearchParams(window.location.search);
+        const productId = params.get("id");
+
+        function renderProduct(p) {
+            const images = p.images && p.images.length ? p.images : [];
+            const imagesHtml = images.length
+                ? images.map((i) => `<img src="${imageUrl(i.image_url)}" alt="${escapeHtml(p.name)}" />`).join("")
+                : `<div class="product-thumb" style="aspect-ratio:1/1;"><span class="placeholder">No image</span></div>`;
+
+            const categoriesHtml = p.categories && p.categories.length
+                ? p.categories.map((c) => `<span class="badge">${escapeHtml(c.name)}</span>`).join(" ")
+                : "";
+
+            detailContainer.innerHTML = `
+        <div class="product-detail">
+          <div class="product-detail-images">${imagesHtml}</div>
+          <div>
+            <h1>${escapeHtml(p.name)}</h1>
+            <div style="margin: 8px 0;">${categoriesHtml}</div>
+            <p class="product-price" style="font-size: 1.4rem;">${formatPrice(p.price)}</p>
+            <p class="muted">${p.stock > 0 ? `${p.stock} in stock` : "Out of stock"}</p>
+            <p>${escapeHtml(p.description || "No description provided.")}</p>
+
+            <div class="qty-row">
+              <label for="qty" style="margin: 0;">Qty</label>
+              <input type="number" id="qty" min="1" max="${p.stock}" value="1" ${p.stock === 0 ? "disabled" : ""} />
+              <button id="addToCartBtn" class="btn btn-primary" ${p.stock === 0 ? "disabled" : ""}>Add to cart</button>
+            </div>
+            <div id="cartMsg"></div>
+          </div>
+        </div>
+      `;
+
+            const addBtn = document.getElementById("addToCartBtn");
+            addBtn.addEventListener("click", async () => {
+                if (!isLoggedIn()) {
+                    window.location.href = "login.html";
+                    return;
+                }
+                const qty = parseInt(document.getElementById("qty").value, 10) || 1;
+                const cartMsg = document.getElementById("cartMsg");
+                addBtn.disabled = true;
+                try {
+                    await apiRequest("/cart/items", {
+                        method: "POST",
+                        auth: true,
+                        body: { product_id: p.id, quantity: qty },
+                    });
+                    showAlert(cartMsg, "Added to cart!", "success");
+                } catch (err) {
+                    showAlert(cartMsg, err.message);
+                } finally {
+                    addBtn.disabled = false;
+                }
+            });
+        }
+
+        async function load() {
+            if (!productId) {
+                showAlert(alertBox, "No product specified.");
+                return;
+            }
+            try {
+                const product = await apiRequest(`/products/${productId}`);
+                renderProduct(product);
+            } catch (err) {
+                showAlert(alertBox, err.message);
+            }
+        }
+
+        load();
+    </script>
+</body>
+
+</html>

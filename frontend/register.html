@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Register - ShopSimple</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+    <div id="navbar"></div>
+
+    <div class="page">
+        <div class="container">
+            <div class="center-card card">
+                <h1 style="margin-bottom: 20px;">Create an account</h1>
+
+                <div id="alertBox"></div>
+
+                <form id="registerForm">
+                    <div class="field">
+                        <label for="fullName">Full name</label>
+                        <input type="text" id="fullName" placeholder="Jane Doe" />
+                    </div>
+                    <div class="field">
+                        <label for="email">Email</label>
+                        <input type="email" id="email" required placeholder="you@example.com" />
+                    </div>
+                    <div class="field">
+                        <label for="password">Password</label>
+                        <input type="password" id="password" required placeholder="At least 6 characters" />
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">Create account</button>
+                </form>
+
+                <p class="muted" style="margin-top: 16px; text-align: center;">
+                    Already have an account? <a href="login.html">Log in</a>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/nav.js"></script>
+    <script>
+        renderNavbar("register");
+
+        const form = document.getElementById("registerForm");
+        const alertBox = document.getElementById("alertBox");
+
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            clearAlert(alertBox);
+
+            const fullName = document.getElementById("fullName").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
+
+            const submitBtn = form.querySelector("button[type=submit]");
+            submitBtn.disabled = true;
+
+            try {
+                await apiRequest("/auth/register", {
+                    method: "POST",
+                    body: { email, password, full_name: fullName || null },
+                });
+
+                showAlert(alertBox, "Account created! Redirecting to login...", "success");
+                setTimeout(() => (window.location.href = "login.html"), 1200);
+            } catch (err) {
+                showAlert(alertBox, err.message);
+                submitBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+
+</html>

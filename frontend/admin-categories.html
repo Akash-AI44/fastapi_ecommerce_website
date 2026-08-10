@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Manage Categories - ShopSimple</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+    <div id="navbar"></div>
+
+    <div class="page">
+        <div class="container">
+            <div class="page-header">
+                <h1>Manage categories</h1>
+            </div>
+
+            <div class="admin-nav">
+                <a href="admin-dashboard.html" class="btn btn-outline btn-sm">Dashboard</a>
+                <a href="admin-products.html" class="btn btn-outline btn-sm">Products</a>
+                <a href="admin-categories.html" class="btn btn-primary btn-sm">Categories</a>
+                <a href="admin-orders.html" class="btn btn-outline btn-sm">Orders</a>
+                <a href="admin-users.html" class="btn btn-outline btn-sm">Users</a>
+            </div>
+
+            <div class="card" style="margin-bottom: 24px; max-width: 500px;">
+                <h2>Add category</h2>
+                <div id="createAlert"></div>
+                <form id="createForm">
+                    <div class="field">
+                        <label for="name">Name</label>
+                        <input type="text" id="name" required placeholder="e.g. Shoes" />
+                    </div>
+                    <div class="field">
+                        <label for="description">Description</label>
+                        <textarea id="description" placeholder="Optional description"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Add category</button>
+                </form>
+            </div>
+
+            <div id="alertBox"></div>
+            <table id="categoryTable">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Description</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="categoryBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/nav.js"></script>
+    <script>
+        renderNavbar("admin");
+        requireAdmin();
+
+        const body = document.getElementById("categoryBody");
+        const alertBox = document.getElementById("alertBox");
+        const createForm = document.getElementById("createForm");
+        const createAlert = document.getElementById("createAlert");
+
+        function row(c) {
+            return `
+        <tr data-id="${c.id}">
+          <td>${escapeHtml(c.name)}</td>
+          <td class="muted">${escapeHtml(c.description || "")}</td>
+          <td>
+            <button class="btn btn-danger btn-sm deleteBtn">Delete</button>
+          </td>
+        </tr>
+      `;
+        }
+
+        async function load() {
+            try {
+                const categories = await apiRequest("/categories");
+                if (!categories.length) {
+                    body.innerHTML = `<tr><td colspan="3" class="muted">No categories yet.</td></tr>`;
+                    return;
+                }
+                body.innerHTML = categories.map(row).join("");
+
+                body.querySelectorAll(".deleteBtn").forEach((btn) => {
+                    btn.addEventListener("click", async (e) => {
+                        const tr = e.target.closest("tr");
+                        const id = tr.dataset.id;
+                        if (!confirm("Delete this category? Products in it will keep existing but lose this tag.")) return;
+                        try {
+                            await apiRequest(`/categories/${id}`, { method: "DELETE", auth: true });
+                            await load();
+                        } catch (err) {
+                            showAlert(alertBox, err.message);
+                        }
+                    });
+                });
+            } catch (err) {
+                showAlert(alertBox, err.message);
+            }
+        }
+
+        createForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            clearAlert(createAlert);
+            const name = document.getElementById("name").value.trim();
+            const description = document.getElementById("description").value.trim();
+
+            try {
+                await apiRequest("/categories", {
+                    method: "POST",
+                    auth: true,
+                    body: { name, description: description || null },
+                });
+                createForm.reset();
+                await load();
+            } catch (err) {
+                showAlert(createAlert, err.message);
+            }
+        });
+
+        load();
+    </script>
+</body>
+
+</html>

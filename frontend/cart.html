@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cart - ShopSimple</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+    <div id="navbar"></div>
+
+    <div class="page">
+        <div class="container">
+            <div class="page-header">
+                <h1>Your cart</h1>
+            </div>
+
+            <div id="alertBox"></div>
+            <div id="cartItems"></div>
+
+            <div id="checkoutSection" class="hidden" style="max-width: 500px;">
+                <div class="cart-summary">
+                    <span>Total</span>
+                    <span id="cartTotal">$0.00</span>
+                </div>
+
+                <div class="card" style="margin-top: 20px;">
+                    <h2>Shipping address</h2>
+                    <div id="checkoutAlert"></div>
+                    <form id="checkoutForm">
+                        <div class="field">
+                            <label for="shippingAddress">Where should we ship this?</label>
+                            <textarea id="shippingAddress" required placeholder="Street, city, postal code"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width: 100%;">Place order</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/nav.js"></script>
+    <script>
+        renderNavbar("cart");
+        requireAuth();
+
+        const itemsContainer = document.getElementById("cartItems");
+        const alertBox = document.getElementById("alertBox");
+        const checkoutSection = document.getElementById("checkoutSection");
+        const cartTotalEl = document.getElementById("cartTotal");
+        const checkoutForm = document.getElementById("checkoutForm");
+        const checkoutAlert = document.getElementById("checkoutAlert");
+
+        let cart = null;
+
+        function cartItemRow(item) {
+            const p = item.product;
+            const img = p.images && p.images.length ? p.images.find((i) => i.is_primary) || p.images[0] : null;
+            const thumb = img ? `<img src="${imageUrl(img.image_url)}" alt="${escapeHtml(p.name)}" />` : "";
+
+            return `
+        <div class="cart-item" data-item-id="${item.id}">
+          <div class="thumb">${thumb}</div>
+          <div class="info">
+            <div class="name">${escapeHtml(p.name)}</div>
+            <div class="price">${formatPrice(p.price)} each</div>
+          </div>
+          <div class="actions">
+            <input type="number" min="1" max="${p.stock}" value="${item.quantity}" class="qtyInput" />
+            <button class="btn btn-outline btn-sm updateBtn">Update</button>
+            <button class="btn btn-danger btn-sm removeBtn">Remove</button>
+          </div>
+        </div>
+      `;
+        }
+
+        function renderCart() {
+            if (!cart.items.length) {
+                itemsContainer.innerHTML = `<div class="empty-state">Your cart is empty. <a href="products.html">Browse products</a></div>`;
+                checkoutSection.classList.add("hidden");
+                return;
+            }
+
+            itemsContainer.innerHTML = cart.items.map(cartItemRow).join("");
+
+            const total = cart.items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+            cartTotalEl.textContent = formatPrice(total);
+            checkoutSection.classList.remove("hidden");
+
+            itemsContainer.querySelectorAll(".updateBtn").forEach((btn) => {
+                btn.addEventListener("click", async (e) => {
+                    const row = e.target.closest(".cart-item");
+                    const itemId = row.dataset.itemId;
+                    const qty = parseInt(row.querySelector(".qtyInput").value, 10);
+                    try {
+                        await apiRequest(`/cart/items/${itemId}`, {
+                            method: "PUT",
+                            auth: true,
+                            body: { quantity: qty },
+                        });
+                        await loadCart();
+                    } catch (err) {
+                        showAlert(alertBox, err.message);
+                    }
+                });
+            });
+
+            itemsContainer.querySelectorAll(".removeBtn").forEach((btn) => {
+                btn.addEventListener("click", async (e) => {
+                    const row = e.target.closest(".cart-item");
+                    const itemId = row.dataset.itemId;
+                    try {
+                        await apiRequest(`/cart/items/${itemId}`, { method: "DELETE", auth: true });
+                        await loadCart();
+                    } catch (err) {
+                        showAlert(alertBox, err.message);
+                    }
+                });
+            });
+        }
+
+        async function loadCart() {
+            try {
+                cart = await apiRequest("/cart", { auth: true });
+                renderCart();
+            } catch (err) {
+                showAlert(alertBox, err.message);
+            }
+        }
+
+        checkoutForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            clearAlert(checkoutAlert);
+            const address = document.getElementById("shippingAddress").value.trim();
+            const submitBtn = checkoutForm.querySelector("button[type=submit]");
+            submitBtn.disabled = true;
+
+            try {
+                const order = await apiRequest("/orders", {
+                    method: "POST",
+                    auth: true,
+                    body: { shipping_address: address },
+                });
+                window.location.href = "orders.html";
+            } catch (err) {
+                showAlert(checkoutAlert, err.message);
+                submitBtn.disabled = false;
+            }
+        });
+
+        loadCart();
+    </script>
+</body>
+
+</html>

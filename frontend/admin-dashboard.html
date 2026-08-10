@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Dashboard - ShopSimple</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+    <div id="navbar"></div>
+
+    <div class="page">
+        <div class="container">
+            <div class="page-header">
+                <h1>Admin dashboard</h1>
+            </div>
+
+            <div class="admin-nav">
+                <a href="admin-dashboard.html" class="btn btn-primary btn-sm">Dashboard</a>
+                <a href="admin-products.html" class="btn btn-outline btn-sm">Products</a>
+                <a href="admin-categories.html" class="btn btn-outline btn-sm">Categories</a>
+                <a href="admin-orders.html" class="btn btn-outline btn-sm">Orders</a>
+                <a href="admin-users.html" class="btn btn-outline btn-sm">Users</a>
+            </div>
+
+            <div id="alertBox"></div>
+            <div id="statGrid" class="stat-grid"></div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/nav.js"></script>
+    <script>
+        renderNavbar("admin");
+        requireAdmin();
+
+        const statGrid = document.getElementById("statGrid");
+        const alertBox = document.getElementById("alertBox");
+
+        function statCard(label, value) {
+            return `
+        <div class="stat-card">
+          <div class="label">${label}</div>
+          <div class="value">${value}</div>
+        </div>
+      `;
+        }
+
+        async function load() {
+            try {
+                const stats = await apiRequest("/admin/stats", { auth: true });
+                statGrid.innerHTML = [
+                    statCard("Total users", stats.total_users),
+                    statCard("Total products", stats.total_products),
+                    statCard("Total orders", stats.total_orders),
+                    statCard("Total revenue", formatPrice(stats.total_revenue)),
+                ].join("");
+            } catch (err) {
+                showAlert(alertBox, err.message);
+            }
+        }
+
+        load();
+    </script>
+</body>
+
+</html>

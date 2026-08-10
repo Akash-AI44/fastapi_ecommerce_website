@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Manage Orders - ShopSimple</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+    <div id="navbar"></div>
+
+    <div class="page">
+        <div class="container">
+            <div class="page-header">
+                <h1>Manage orders</h1>
+            </div>
+
+            <div class="admin-nav">
+                <a href="admin-dashboard.html" class="btn btn-outline btn-sm">Dashboard</a>
+                <a href="admin-products.html" class="btn btn-outline btn-sm">Products</a>
+                <a href="admin-categories.html" class="btn btn-outline btn-sm">Categories</a>
+                <a href="admin-orders.html" class="btn btn-primary btn-sm">Orders</a>
+                <a href="admin-users.html" class="btn btn-outline btn-sm">Users</a>
+            </div>
+
+            <div class="filters">
+                <select id="statusFilter">
+                    <option value="">All statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="paid">Paid</option>
+                    <option value="shipped">Shipped</option>
+                    <option value="delivered">Delivered</option>
+                    <option value="cancelled">Cancelled</option>
+                </select>
+            </div>
+
+            <div id="alertBox"></div>
+            <div id="orderList"></div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/nav.js"></script>
+    <script>
+        renderNavbar("admin");
+        requireAdmin();
+
+        const list = document.getElementById("orderList");
+        const alertBox = document.getElementById("alertBox");
+        const statusFilter = document.getElementById("statusFilter");
+
+        const STATUSES = ["pending", "paid", "shipped", "delivered", "cancelled"];
+
+        function orderCard(o) {
+            const itemsHtml = o.items
+                .map((it) => `<div>${it.quantity} &times; product #${it.product_id} &mdash; ${formatPrice(it.price_at_purchase)} each</div>`)
+                .join("");
+
+            const date = new Date(o.created_at).toLocaleString();
+            const options = STATUSES.map((s) => `<option value="${s}" ${s === o.status ? "selected" : ""}>${s}</option>`).join("");
+
+            return `
+        <div class="order-card" data-id="${o.id}">
+          <div class="order-head">
+            <div>
+              <strong>Order #${o.id}</strong>
+              <span class="muted" style="margin-left: 8px;">${date}</span>
+              <span class="muted" style="margin-left: 8px;">User #${o.user_id ?? ""}</span>
+            </div>
+            <span class="status-pill status-${o.status}">${o.status}</span>
+          </div>
+          <div class="order-items">${itemsHtml}</div>
+          <div style="margin-top: 10px; display:flex; justify-content:space-between; align-items:center; gap: 12px;">
+            <span class="muted">Ship to: ${escapeHtml(o.shipping_address)}</span>
+            <strong>${formatPrice(o.total_amount)}</strong>
+          </div>
+          <div style="margin-top: 12px; display:flex; gap: 8px; align-items:center;">
+            <select class="statusSelect">${options}</select>
+            <button class="btn btn-outline btn-sm saveStatusBtn">Update status</button>
+          </div>
+        </div>
+      `;
+        }
+
+        async function load() {
+            try {
+                let orders = await apiRequest("/admin/orders", { auth: true });
+                const filterValue = statusFilter.value;
+                if (filterValue) {
+                    orders = orders.filter((o) => o.status === filterValue);
+                }
+
+                if (!orders.length) {
+                    list.innerHTML = `<div class="empty-state">No orders match this filter.</div>`;
+                    return;
+                }
+
+                list.innerHTML = orders.map(orderCard).join("");
+
+                list.querySelectorAll(".saveStatusBtn").forEach((btn) => {
+                    btn.addEventListener("click", async (e) => {
+                        const card = e.target.closest(".order-card");
+                        const orderId = card.dataset.id;
+                        const newStatus = card.querySelector(".statusSelect").value;
+                        try {
+                            await apiRequest(`/orders/${orderId}/status`, {
+                                method: "PUT",
+                                auth: true,
+                                body: { status: newStatus },
+                            });
+                            await load();
+                        } catch (err) {
+                            showAlert(alertBox, err.message);
+                        }
+                    });
+                });
+            } catch (err) {
+                showAlert(alertBox, err.message);
+            }
+        }
+
+        statusFilter.addEventListener("change", load);
+        load();
+    </script>
+</body>
+
+</html>

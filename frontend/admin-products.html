@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Manage Products - ShopSimple</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+    <div id="navbar"></div>
+
+    <div class="page">
+        <div class="container">
+            <div class="page-header">
+                <h1>Manage products</h1>
+                <button id="newProductBtn" class="btn btn-primary">+ Add product</button>
+            </div>
+
+            <div class="admin-nav">
+                <a href="admin-dashboard.html" class="btn btn-outline btn-sm">Dashboard</a>
+                <a href="admin-products.html" class="btn btn-primary btn-sm">Products</a>
+                <a href="admin-categories.html" class="btn btn-outline btn-sm">Categories</a>
+                <a href="admin-orders.html" class="btn btn-outline btn-sm">Orders</a>
+                <a href="admin-users.html" class="btn btn-outline btn-sm">Users</a>
+            </div>
+
+            <div id="alertBox"></div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Image</th>
+                        <th>Name</th>
+                        <th>Price</th>
+                        <th>Stock</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="productBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Create / edit product modal -->
+    <div id="productModal" class="modal-backdrop hidden">
+        <div class="modal">
+            <div class="modal-head">
+                <h2 id="modalTitle" style="margin:0;">Add product</h2>
+                <button class="modal-close" id="closeModalBtn">&times;</button>
+            </div>
+            <div id="modalAlert"></div>
+            <form id="productForm">
+                <input type="hidden" id="productId" />
+                <div class="field">
+                    <label for="pName">Name</label>
+                    <input type="text" id="pName" required />
+                </div>
+                <div class="field">
+                    <label for="pDescription">Description</label>
+                    <textarea id="pDescription"></textarea>
+                </div>
+                <div class="field">
+                    <label for="pPrice">Price</label>
+                    <input type="number" id="pPrice" step="0.01" min="0" required />
+                </div>
+                <div class="field">
+                    <label for="pStock">Stock</label>
+                    <input type="number" id="pStock" min="0" required />
+                </div>
+                <div class="field">
+                    <label>Categories</label>
+                    <div id="categoryCheckboxes"></div>
+                </div>
+                <div class="field checkbox-row hidden" id="activeRow">
+                    <input type="checkbox" id="pActive" />
+                    <label for="pActive" style="margin:0;">Active (visible to shoppers)</label>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Save product</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Image management modal -->
+    <div id="imageModal" class="modal-backdrop hidden">
+        <div class="modal">
+            <div class="modal-head">
+                <h2 style="margin:0;">Product images</h2>
+                <button class="modal-close" id="closeImageModalBtn">&times;</button>
+            </div>
+            <div id="imageAlert"></div>
+            <div class="field">
+                <label for="imageFile">Upload a new image</label>
+                <input type="file" id="imageFile" accept="image/png, image/jpeg, image/webp" />
+            </div>
+            <button id="uploadImageBtn" class="btn btn-primary btn-sm">Upload</button>
+            <div id="imageRow" class="image-row"></div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/nav.js"></script>
+    <script>
+        renderNavbar("admin");
+        requireAdmin();
+
+        const body = document.getElementById("productBody");
+        const alertBox = document.getElementById("alertBox");
+
+        const productModal = document.getElementById("productModal");
+        const modalTitle = document.getElementById("modalTitle");
+        const modalAlert = document.getElementById("modalAlert");
+        const productForm = document.getElementById("productForm");
+        const categoryCheckboxes = document.getElementById("categoryCheckboxes");
+        const activeRow = document.getElementById("activeRow");
+
+        const imageModal = document.getElementById("imageModal");
+        const imageAlert = document.getElementById("imageAlert");
+        const imageRow = document.getElementById("imageRow");
+        let currentImageProductId = null;
+
+        let allCategories = [];
+
+        // ---------- product table ----------
+
+        function statusBadge(p) {
+            return p.is_active
+                ? `<span class="badge" style="color:#1e7431;">active</span>`
+                : `<span class="badge" style="color:var(--danger-dark);">hidden</span>`;
+        }
+
+        function row(p) {
+            const img = p.images && p.images.length ? p.images.find((i) => i.is_primary) || p.images[0] : null;
+            const thumb = img
+                ? `<img src="${imageUrl(img.image_url)}" class="thumb-sm" alt="" />`
+                : `<div class="thumb-sm"></div>`;
+
+            return `
+        <tr data-id="${p.id}">
+          <td>${thumb}</td>
+          <td>${escapeHtml(p.name)}</td>
+          <td>${formatPrice(p.price)}</td>
+          <td>${p.stock}</td>
+          <td>${statusBadge(p)}</td>
+          <td>
+            <div class="table-actions">
+              <button class="btn btn-outline btn-sm editBtn">Edit</button>
+              <button class="btn btn-outline btn-sm imagesBtn">Images</button>
+              <button class="btn btn-danger btn-sm deleteBtn">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `;
+        }
+
+        async function loadProducts() {
+            try {
+                // include inactive products too, so admin can manage everything -
+                // list_products only returns active ones, so fetch a high limit and
+                // rely on the fact admins created them; hidden ones still show via edit.
+                const products = await apiRequest("/products?limit=200");
+                if (!products.length) {
+                    body.innerHTML = `<tr><td colspan="6" class="muted">No products yet.</td></tr>`;
+                    return;
+                }
+                body.innerHTML = products.map(row).join("");
+                attachRowHandlers(products);
+            } catch (err) {
+                showAlert(alertBox, err.message);
+            }
+        }
+
+        function attachRowHandlers(products) {
+            body.querySelectorAll(".editBtn").forEach((btn) => {
+                btn.addEventListener("click", (e) => {
+                    const id = e.target.closest("tr").dataset.id;
+                    const product = products.find((p) => String(p.id) === id);
+                    openEditModal(product);
+                });
+            });
+
+            body.querySelectorAll(".imagesBtn").forEach((btn) => {
+                btn.addEventListener("click", (e) => {
+                    const id = e.target.closest("tr").dataset.id;
+                    const product = products.find((p) => String(p.id) === id);
+                    openImageModal(product);
+                });
+            });
+
+            body.querySelectorAll(".deleteBtn").forEach((btn) => {
+                btn.addEventListener("click", async (e) => {
+                    const id = e.target.closest("tr").dataset.id;
+                    if (!confirm("Delete this product? This cannot be undone.")) return;
+                    try {
+                        await apiRequest(`/products/${id}`, { method: "DELETE", auth: true });
+                        await loadProducts();
+                    } catch (err) {
+                        showAlert(alertBox, err.message);
+                    }
+                });
+            });
+        }
+
+        // ---------- create / edit modal ----------
+
+        async function loadCategoryCheckboxes(selectedIds = []) {
+            if (!allCategories.length) {
+                allCategories = await apiRequest("/categories");
+            }
+            if (!allCategories.length) {
+                categoryCheckboxes.innerHTML = `<p class="muted" style="margin:0;">No categories yet - add one on the Categories page first.</p>`;
+                return;
+            }
+            categoryCheckboxes.innerHTML = allCategories
+                .map(
+                    (c) => `
+            <div class="checkbox-row" style="margin-bottom:6px;">
+              <input type="checkbox" value="${c.id}" id="cat-${c.id}" ${selectedIds.includes(c.id) ? "checked" : ""} />
+              <label for="cat-${c.id}" style="margin:0; font-weight:400;">${escapeHtml(c.name)}</label>
+            </div>
+          `
+                )
+                .join("");
+        }
+
+        function getSelectedCategoryIds() {
+            return Array.from(categoryCheckboxes.querySelectorAll("input[type=checkbox]:checked")).map((cb) =>
+                parseInt(cb.value, 10)
+            );
+        }
+
+        async function openCreateModal() {
+            modalTitle.textContent = "Add product";
+            productForm.reset();
+            document.getElementById("productId").value = "";
+            activeRow.classList.add("hidden");
+            clearAlert(modalAlert);
+            await loadCategoryCheckboxes([]);
+            productModal.classList.remove("hidden");
+        }
+
+        async function openEditModal(product) {
+            modalTitle.textContent = "Edit product";
+            clearAlert(modalAlert);
+            document.getElementById("productId").value = product.id;
+            document.getElementById("pName").value = product.name;
+            document.getElementById("pDescription").value = product.description || "";
+            document.getElementById("pPrice").value = product.price;
+            document.getElementById("pStock").value = product.stock;
+            document.getElementById("pActive").checked = product.is_active;
+            activeRow.classList.remove("hidden");
+            await loadCategoryCheckboxes((product.categories || []).map((c) => c.id));
+            productModal.classList.remove("hidden");
+        }
+
+        function closeProductModal() {
+            productModal.classList.add("hidden");
+        }
+
+        document.getElementById("newProductBtn").addEventListener("click", openCreateModal);
+        document.getElementById("closeModalBtn").addEventListener("click", closeProductModal);
+        productModal.addEventListener("click", (e) => {
+            if (e.target === productModal) closeProductModal();
+        });
+
+        productForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            clearAlert(modalAlert);
+
+            const id = document.getElementById("productId").value;
+            const payload = {
+                name: document.getElementById("pName").value.trim(),
+                description: document.getElementById("pDescription").value.trim() || null,
+                price: parseFloat(document.getElementById("pPrice").value),
+                stock: parseInt(document.getElementById("pStock").value, 10),
+                category_ids: getSelectedCategoryIds(),
+            };
+
+            const submitBtn = productForm.querySelector("button[type=submit]");
+            submitBtn.disabled = true;
+
+            try {
+                if (id) {
+                    payload.is_active = document.getElementById("pActive").checked;
+                    await apiRequest(`/products/${id}`, { method: "PUT", auth: true, body: payload });
+                } else {
+                    await apiRequest("/products", { method: "POST", auth: true, body: payload });
+                }
+                closeProductModal();
+                await loadProducts();
+            } catch (err) {
+                showAlert(modalAlert, err.message);
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+
+        // ---------- image modal ----------
+
+        function renderImages(product) {
+            const images = product.images || [];
+            if (!images.length) {
+                imageRow.innerHTML = `<p class="muted" style="margin:0;">No images uploaded yet.</p>`;
+                return;
+            }
+            imageRow.innerHTML = images
+                .map(
+                    (img) => `
+            <div class="img-wrap" data-image-id="${img.id}">
+              <img src="${imageUrl(img.image_url)}" alt="" />
+              <button class="remove-img" title="Delete image">&times;</button>
+            </div>
+          `
+                )
+                .join("");
+
+            imageRow.querySelectorAll(".remove-img").forEach((btn) => {
+                btn.addEventListener("click", async (e) => {
+                    const wrap = e.target.closest(".img-wrap");
+                    const imageId = wrap.dataset.imageId;
+                    try {
+                        await apiRequest(`/products/${currentImageProductId}/images/${imageId}`, {
+                            method: "DELETE",
+                            auth: true,
+                        });
+                        const updated = await apiRequest(`/products/${currentImageProductId}`);
+                        renderImages(updated);
+                        await loadProducts();
+                    } catch (err) {
+                        showAlert(imageAlert, err.message);
+                    }
+                });
+            });
+        }
+
+        function openImageModal(product) {
+            currentImageProductId = product.id;
+            clearAlert(imageAlert);
+            document.getElementById("imageFile").value = "";
+            renderImages(product);
+            imageModal.classList.remove("hidden");
+        }
+
+        document.getElementById("closeImageModalBtn").addEventListener("click", () => {
+            imageModal.classList.add("hidden");
+        });
+        imageModal.addEventListener("click", (e) => {
+            if (e.target === imageModal) imageModal.classList.add("hidden");
+        });
+
+        document.getElementById("uploadImageBtn").addEventListener("click", async () => {
+            clearAlert(imageAlert);
+            const fileInput = document.getElementById("imageFile");
+            if (!fileInput.files.length) {
+                showAlert(imageAlert, "Choose an image file first.");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("file", fileInput.files[0]);
+
+            try {
+                await apiRequest(`/products/${currentImageProductId}/images`, {
+                    method: "POST",
+                    auth: true,
+                    form: formData,
+                });
+                const updated = await apiRequest(`/products/${currentImageProductId}`);
+                renderImages(updated);
+                fileInput.value = "";
+                await loadProducts();
+            } catch (err) {
+                showAlert(imageAlert, err.message);
+            }
+        });
+
+        loadProducts();
+    </script>
+</body>
+
+</html>

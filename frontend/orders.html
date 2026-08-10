@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Orders - ShopSimple</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+    <div id="navbar"></div>
+
+    <div class="page">
+        <div class="container">
+            <div class="page-header">
+                <h1>My orders</h1>
+            </div>
+
+            <div id="alertBox"></div>
+            <div id="orderList"></div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/nav.js"></script>
+    <script>
+        renderNavbar("orders");
+        requireAuth();
+
+        const list = document.getElementById("orderList");
+        const alertBox = document.getElementById("alertBox");
+
+        function orderCard(o) {
+            const itemsHtml = o.items
+                .map((it) => `<div>${it.quantity} &times; product #${it.product_id} &mdash; ${formatPrice(it.price_at_purchase)} each</div>`)
+                .join("");
+
+            const date = new Date(o.created_at).toLocaleString();
+
+            return `
+        <div class="order-card">
+          <div class="order-head">
+            <div>
+              <strong>Order #${o.id}</strong>
+              <span class="muted" style="margin-left: 8px;">${date}</span>
+            </div>
+            <span class="status-pill status-${o.status}">${o.status}</span>
+          </div>
+          <div class="order-items">${itemsHtml}</div>
+          <div style="margin-top: 10px; display:flex; justify-content:space-between;">
+            <span class="muted">Ship to: ${escapeHtml(o.shipping_address)}</span>
+            <strong>${formatPrice(o.total_amount)}</strong>
+          </div>
+        </div>
+      `;
+        }
+
+        async function load() {
+            try {
+                const orders = await apiRequest("/orders", { auth: true });
+                if (!orders.length) {
+                    list.innerHTML = `<div class="empty-state">No orders yet. <a href="products.html">Start shopping</a></div>`;
+                    return;
+                }
+                list.innerHTML = orders.map(orderCard).join("");
+            } catch (err) {
+                showAlert(alertBox, err.message);
+            }
+        }
+
+        load();
+    </script>
+</body>
+
+</html>
